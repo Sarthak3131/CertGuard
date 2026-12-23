@@ -2,7 +2,10 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
+import mongoose from 'mongoose';
 import { config } from './config.js';
+import domainsRouter from './routes/domains.js';
+import { errorHandler } from './middleware/errorHandler.js';
 
 export function createApp() {
   const app = express();
@@ -16,27 +19,24 @@ export function createApp() {
     res.status(200).json({ status: 'OK', timestamp: new Date().toISOString() });
   });
 
+  app.get('/api/ready', (req, res) => {
+    const state = mongoose.connection.readyState;
+    const database = ['disconnected', 'connected', 'connecting', 'disconnecting'][state] || 'unknown';
+    const ready = state === 1;
+    res.status(ready ? 200 : 503).json({
+      status: ready ? 'READY' : 'NOT_READY',
+      database,
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.use('/api/domains', domainsRouter);
+
   app.use((req, res) => {
     res.status(404).json({ error: 'Not Found' });
   });
 
-  app.use((err, req, res, next) => {
-    if (res.headersSent) {
-      return next(err);
-    }
-
-    const status = Number.isInteger(err.status) && err.status >= 400 && err.status < 600
-      ? err.status
-      : 500;
-
-    if (status >= 500) {
-      console.error(err);
-    }
-
-    res.status(status).json({
-      error: status >= 500 ? 'Internal Server Error' : err.message,
-    });
-  });
+  app.use(errorHandler);
 
   return app;
 }

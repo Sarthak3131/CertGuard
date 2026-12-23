@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import mongoose from 'mongoose';
 import { config } from './config.js';
 import { createApp } from './app.js';
 import { connect } from './utils/connect.js';
@@ -11,7 +12,22 @@ export function startServer() {
     console.log(`Server running on port ${config.port}`);
   });
 
-  connect().catch((err) => console.warn('MongoDB not available:', err.message));
+  connect().catch(() => {
+    console.error('MongoDB connection failed; database routes are unavailable.');
+  });
+
+  const shutdown = () => {
+    server.close(async () => {
+      try {
+        await mongoose.disconnect();
+      } catch {
+        console.error('MongoDB disconnect failed during shutdown.');
+      }
+    });
+  };
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
+
   return server;
 }
 

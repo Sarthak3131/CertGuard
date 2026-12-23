@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import mongoose from 'mongoose';
 import { config } from './config.js';
 import domainsRouter from './routes/domains.js';
+import sslRouter from './routes/ssl.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
 export function createApp() {
@@ -31,6 +32,7 @@ export function createApp() {
   });
 
   app.use('/api/domains', domainsRouter);
+  app.use('/api/ssl', sslRouter);
 
   app.use((req, res) => {
     res.status(404).json({ error: 'Not Found' });

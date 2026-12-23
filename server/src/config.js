@@ -36,6 +36,19 @@ export const config = {
   corsOrigin: result.data.CORS_ORIGIN,
 };
 
+export function getDnsServers() {
+  const configuredDnsServers = process.env.DNS_SERVERS?.trim();
+  const dnsServers = configuredDnsServers
+    ? configuredDnsServers.split(',').map((server) => server.trim())
+    : undefined;
+
+  if (dnsServers?.some((server) => !server || isIP(server) === 0)) {
+    throw new Error('Invalid database environment configuration: DNS_SERVERS must be comma-separated IP addresses.');
+  }
+
+  return dnsServers;
+}
+
 export function getDatabaseConfig() {
   const databaseResult = databaseEnvSchema.safeParse({
     MONGO_URI: process.env.MONGO_URI,
@@ -47,18 +60,9 @@ export function getDatabaseConfig() {
     throw new Error(`Invalid database environment configuration: ${fields.join(', ')}`);
   }
 
-  const configuredDnsServers = process.env.DNS_SERVERS?.trim();
-  const dnsServers = configuredDnsServers
-    ? configuredDnsServers.split(',').map((server) => server.trim())
-    : undefined;
-
-  if (dnsServers?.some((server) => !server || isIP(server) === 0)) {
-    throw new Error('Invalid database environment configuration: DNS_SERVERS must be comma-separated IP addresses.');
-  }
-
   return {
     mongoUri: databaseResult.data.MONGO_URI,
     connectTimeoutMs: databaseResult.data.MONGO_CONNECT_TIMEOUT_MS,
-    dnsServers,
+    dnsServers: getDnsServers(),
   };
 }

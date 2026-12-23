@@ -28,4 +28,9 @@ Expiry classifications use exact elapsed time: Critical (≤7 days), Warning
 (>7–15), Expiring Soon (>15–30), Healthy (>30), and Expired at or before now.
 Tests use model mocks and never connect to or modify Atlas.
 
+`POST /api/ssl/inspect` accepts `{ "hostname": "example.com", "port": 443 }`
+(`port` may be omitted). It inspects only public hostnames on port 443, pins a
+validated public DNS address for TLS, and reports certificate details even
+when the certificate is expired, untrusted, or does not match the hostname.
+
 Run `npm test`, `npm run build`, and `npm audit` to validate the project.

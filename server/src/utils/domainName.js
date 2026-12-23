@@ -29,7 +29,12 @@ export function normalizeHostname(value) {
 
   const trimmed = value.trim();
   const wildcard = trimmed.startsWith('*.');
-  const hostname = normalizeDomainName(wildcard ? trimmed.slice(2) : trimmed);
+  const rawHostname = wildcard ? trimmed.slice(2) : trimmed;
+  if (isIP(rawHostname)) {
+    return wildcard ? '' : rawHostname.toLowerCase();
+  }
+
+  const hostname = normalizeDomainName(rawHostname);
 
   if (!hostname || (isIP(hostname) ? wildcard : !isValidDomainName(hostname))) {
     return '';

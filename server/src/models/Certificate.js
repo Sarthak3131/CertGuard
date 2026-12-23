@@ -48,11 +48,36 @@ const certificateSchema = new mongoose.Schema({
     required: true,
   },
   scannedAt: { type: Date, required: true, default: Date.now },
+  drift: {
+    detected: { type: Boolean, default: false },
+    severity: {
+      type: String,
+      enum: ['none', 'informational', 'warning', 'critical'],
+      default: 'none',
+    },
+    category: {
+      type: String,
+      enum: [
+        'baseline',
+        'unchanged',
+        'normal-renewal',
+        'issuer-change',
+        'removed-san',
+        'certificate-change',
+        'invalid-certificate',
+      ],
+      default: 'baseline',
+    },
+    changedFields: [{ type: String, trim: true }],
+    observedAt: { type: Date },
+  },
 }, {
   strict: 'throw',
 });
 
-certificateSchema.index({ domainId: 1, fingerprint: 1 }, { unique: true });
+certificateSchema.index({ domainId: 1, hostname: 1 }, { unique: true });
+certificateSchema.index({ domainId: 1, fingerprint: 1 });
+certificateSchema.index({ validTo: 1, trustStatus: 1 });
 
 export const Certificate = mongoose.models.Certificate
   || mongoose.model('Certificate', certificateSchema);

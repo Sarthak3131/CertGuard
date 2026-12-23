@@ -4,6 +4,8 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import mongoose from 'mongoose';
 import { config } from './config.js';
+import alertsRouter from './routes/alerts.js';
+import certificatesRouter from './routes/certificates.js';
 import domainsRouter from './routes/domains.js';
 import sslRouter from './routes/ssl.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -32,6 +34,8 @@ export function createApp() {
   });
 
   app.use('/api/domains', domainsRouter);
+  app.use('/api/certificates', certificatesRouter);
+  app.use('/api/alerts', alertsRouter);
   app.use('/api/ssl', sslRouter);
 
   app.use((req, res) => {

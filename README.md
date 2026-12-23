@@ -33,4 +33,19 @@ Tests use model mocks and never connect to or modify Atlas.
 validated public DNS address for TLS, and reports certificate details even
 when the certificate is expired, untrusted, or does not match the hostname.
 
+Certificate management is available at `GET/POST /api/certificates` and
+`GET/DELETE /api/certificates/:id`; `POST /api/certificates/:id/scan` refreshes
+certificate metadata. Registration and rescans use the existing public-host
+TLS inspection service; only successful observations update stored certificate
+data. List filters include `q`, `domainId`, `trustStatus`, `expiryStatus`,
+`expiryAfter`, and `expiryBefore`, with `sort`, `order`, `page`, and `limit`.
+Certificate detail includes the latest 100 scan-history entries. Deletion
+returns 409 while scan or renewal history references the certificate.
+
+Drift compares successive successful snapshots with SANs normalized as sorted,
+deduplicated hostnames. Same-issuer renewals with an extended expiry and no SAN
+loss are informational; issuer changes and removed SANs are warnings;
+untrusted observations are critical. `GET /api/alerts` dynamically lists domain
+and certificate expiry, trust failures, and current certificate drift alerts.
+
 Run `npm test`, `npm run build`, and `npm audit` to validate the project.

@@ -29,6 +29,24 @@ const snapshotSchema = new mongoose.Schema({
 
 const driftSchema = new mongoose.Schema({
   detected: { type: Boolean, default: false },
+  severity: {
+    type: String,
+    enum: ['none', 'informational', 'warning', 'critical'],
+    default: 'none',
+  },
+  category: {
+    type: String,
+    enum: [
+      'baseline',
+      'unchanged',
+      'normal-renewal',
+      'issuer-change',
+      'removed-san',
+      'certificate-change',
+      'invalid-certificate',
+    ],
+    default: 'baseline',
+  },
   changedFields: [{ type: String, trim: true }],
 }, { _id: false, strict: 'throw' });
 

@@ -28,6 +28,11 @@ Expiry classifications use exact elapsed time: Critical (≤7 days), Warning
 (>7–15), Expiring Soon (>15–30), Healthy (>30), and Expired at or before now.
 Tests use model mocks and never connect to or modify Atlas.
 
+The React workspace includes the overview, domain and certificate inventory,
+live SSL inspector, drift ledger, alerts and expiry runway. Run client utility
+tests with `npm run test -w client`; development API calls use the Vite `/api`
+proxy.
+
 `POST /api/ssl/inspect` accepts `{ "hostname": "example.com", "port": 443 }`
 (`port` may be omitted). It inspects only public hostnames on port 443, pins a
 validated public DNS address for TLS, and reports certificate details even

@@ -3,154 +3,7 @@
 </p>
 
 <p align="center"><strong>certguard.</strong></p>
-Find files matching `docs/screenshots/**/*`
 
-Ran terminal command: if (Test-Path 'docs\screenshots') { Get-ChildItem 'docs\screenshots' -File -Recurse | Select-Object -ExpandProperty FullName } else { 'docs\screenshots does not exist.' }
-
-Search for `## Application showcase|docs/screenshots`
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\overview.png"
-}
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\runway.png"
-}
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\ssl-inspector.png"
-}
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\drift-monitor.png"
-}
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\renewals.png"
-}
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\gate-pass.png"
-}
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\gate-fail.png"
-}
-
-All seven existing screenshots are present and visually inspected. I’m replacing only the outdated showcase placeholder with the dashboard preview and a two-column gallery.
-
-Edit 
-
-Ran terminal command: $readme = Get-Content 'README.md' -Raw; $paths = [regex]::Matches($readme, '<img[^>]+src="([^"]+)"') | ForEach-Object { $_.Groups[1].Value }; $missing = @($paths | Where-Object { -not (Test-Path $_ -PathType Leaf) }); if ($missing.Count -gt 0) { throw ('Missing image paths: ' + ($missing -join ', ')) }; "Verified $($paths.Count) relative image paths."; git diff --check
-
-Updated the **Application showcase** in `README.md` with a large Overview preview and a two-column gallery for Runway, SSL Inspector, Drift Monitor, Renewal History, and Gate PASS/FAIL. I visually inspected the screenshots and added descriptive captions and alt text.
-
-All eight README image paths (including the brand mark) exist. `git diff --check` passed. No tests or builds were rerun; no application code was changed.Find files matching `docs/screenshots/**/*`
-
-Ran terminal command: if (Test-Path 'docs\screenshots') { Get-ChildItem 'docs\screenshots' -File -Recurse | Select-Object -ExpandProperty FullName } else { 'docs\screenshots does not exist.' }
-
-Search for `## Application showcase|docs/screenshots`
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\overview.png"
-}
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\runway.png"
-}
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\ssl-inspector.png"
-}
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\drift-monitor.png"
-}
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\renewals.png"
-}
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\gate-pass.png"
-}
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\gate-fail.png"
-}
-
-All seven existing screenshots are present and visually inspected. I’m replacing only the outdated showcase placeholder with the dashboard preview and a two-column gallery.
-
-Edit 
-
-Ran terminal command: $readme = Get-Content 'README.md' -Raw; $paths = [regex]::Matches($readme, '<img[^>]+src="([^"]+)"') | ForEach-Object { $_.Groups[1].Value }; $missing = @($paths | Where-Object { -not (Test-Path $_ -PathType Leaf) }); if ($missing.Count -gt 0) { throw ('Missing image paths: ' + ($missing -join ', ')) }; "Verified $($paths.Count) relative image paths."; git diff --check
-
-Updated the **Application showcase** in `README.md` with a large Overview preview and a two-column gallery for Runway, SSL Inspector, Drift Monitor, Renewal History, and Gate PASS/FAIL. I visually inspected the screenshots and added descriptive captions and alt text.
-
-All eight README image paths (including the brand mark) exist. `git diff --check` passed. No tests or builds were rerun; no application code was changed.Find files matching `docs/screenshots/**/*`
-
-Ran terminal command: if (Test-Path 'docs\screenshots') { Get-ChildItem 'docs\screenshots' -File -Recurse | Select-Object -ExpandProperty FullName } else { 'docs\screenshots does not exist.' }
-
-Search for `## Application showcase|docs/screenshots`
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\overview.png"
-}
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\runway.png"
-}
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\ssl-inspector.png"
-}
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\drift-monitor.png"
-}
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\renewals.png"
-}
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\gate-pass.png"
-}
-
-Read 
-Completed with input: {
-  "path": "E:\\LPU live\\Project\\CertGuard\\docs\\screenshots\\gate-fail.png"
-}
-
-All seven existing screenshots are present and visually inspected. I’m replacing only the outdated showcase placeholder with the dashboard preview and a two-column gallery.
-
-Edit 
-
-Ran terminal command: $readme = Get-Content 'README.md' -Raw; $paths = [regex]::Matches($readme, '<img[^>]+src="([^"]+)"') | ForEach-Object { $_.Groups[1].Value }; $missing = @($paths | Where-Object { -not (Test-Path $_ -PathType Leaf) }); if ($missing.Count -gt 0) { throw ('Missing image paths: ' + ($missing -join ', ')) }; "Verified $($paths.Count) relative image paths."; git diff --check
-
-Updated the **Application showcase** in `README.md` with a large Overview preview and a two-column gallery for Runway, SSL Inspector, Drift Monitor, Renewal History, and Gate PASS/FAIL. I visually inspected the screenshots and added descriptive captions and alt text.
-
-All eight README image paths (including the brand mark) exist. `git diff --check` passed. No tests or builds were rerun; no application code was changed.
 <h1 align="center">CertGuard — Domain &amp; Certificate Lifecycle Intelligence</h1>
 
 <p align="center"><strong>Know what expires. Understand what changes.</strong></p>
@@ -168,11 +21,13 @@ All eight README image paths (including the brand mark) exist. `git diff --check
 <p align="center">
   <a href="#product">Product</a> ·
   <a href="#signature-capabilities">Capabilities</a> ·
+  <a href="#application-showcase">Showcase</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#api-reference">API</a> ·
   <a href="#security-engineering">Security</a> ·
-  <a href="#testing-and-verification">Verification</a>
+  <a href="#testing-and-verification">Verification</a> ·
+  <a href="AI_DEVELOPMENT_LOG.md">AI development log</a>
 </p>
 
 ---
@@ -466,6 +321,7 @@ server/
     tests/       Mocked service and HTTP tests
 docs/
   assets/        Original local project branding
+  screenshots/   Captured application views
 ```
 
 ## Quick start
@@ -479,7 +335,12 @@ docs/
 
 ### Install and configure
 
-From the repository root:
+Clone the repository, then run the setup commands from its root:
+
+```sh
+git clone https://github.com/Sarthak3131/CertGuard.git
+cd CertGuard
+```
 
 ```powershell
 Copy-Item .env.example .env
@@ -605,7 +466,7 @@ Create a certificate with:
 | --- | --- |
 | `GET /api/domains` | `q`, `environment`, `autoRenewal`, `expiryStatus`, `expiryAfter`, `expiryBefore`, `sort`, `order`, `page`, `limit` |
 | `GET /api/certificates` | `q`, `domainId`, `trustStatus`, `expiryStatus`, `expiryAfter`, `expiryBefore`, `sort`, `order`, `page`, `limit` |
-| `GET /api/renewals` | `resourceType=all|domain|certificate`, optional 24-character `resourceId`, `page`, `limit` |
+| `GET /api/renewals` | `resourceType=all\|domain\|certificate`, optional 24-character `resourceId`, `page`, `limit` |
 
 Domain sorting supports `name`, `expiryDate`, `createdAt`, `updatedAt`,
 `registrar`, `environment` and `autoRenewal`. Certificate sorting supports
@@ -765,7 +626,7 @@ try {
 The shell pipeline fails on HTTP/network errors; Node parses the JSON and
 requires an explicit, reason-free `PASS`.
 
-```sh
+```bash
 set -euo pipefail
 response_file="$(mktemp)"
 trap 'rm -f "$response_file"' EXIT
@@ -862,7 +723,7 @@ renewal validation/consistency, API-key authentication and deployment policy
 acceptance/rejection. Frontend tests cover API and display utilities. These
 results are not a claim of full end-to-end coverage or a coverage percentage.
 
-**Reported manual checks** (not repeated during this documentation change):
+**Manual verification** (performed during development):
 
 - MongoDB Atlas domain and certificate operations.
 - Live Google and GitHub TLS inspections.
@@ -883,8 +744,8 @@ consistency and environment-file protection fixes. Changes were checked
 against the code and regression tests rather than accepted on tool output
 alone.
 
-`AI_DEVELOPMENT_LOG.md` is currently empty and is intentionally not linked
-until it contains reviewable entries.
+See [AI Development Log](AI_DEVELOPMENT_LOG.md) for four documented Code0
+activities, independent verification, corrections, outcomes and commit references.
 
 ## Known limitations and unimplemented roadmap
 

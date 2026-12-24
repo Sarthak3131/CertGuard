@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   scanFind: vi.fn(),
   scanFindOne: vi.fn(),
   scanExists: vi.fn(),
+  scanDeleteOne: vi.fn(),
   renewalExists: vi.fn(),
   renewalCreate: vi.fn(),
 }));
@@ -39,6 +40,7 @@ vi.mock('../models/ScanHistory.js', () => ({
     find: mocks.scanFind,
     findOne: mocks.scanFindOne,
     exists: mocks.scanExists,
+    deleteOne: mocks.scanDeleteOne,
   },
 }));
 vi.mock('../models/RenewalHistory.js', () => ({
@@ -67,6 +69,20 @@ const observation = {
   validTo: '2035-01-01T00:00:00.000Z',
   trustStatus: 'trusted',
 };
+const priorSnapshot = {
+  hostname: 'www.example.com',
+  issuer: 'CN=Example CA, O=Example Org',
+  fingerprint: 'aabb',
+  serial: '01',
+  sans: ['example.com', 'www.example.com'],
+  validFrom: new Date('2030-01-01T00:00:00.000Z'),
+  validTo: new Date('2035-01-01T00:00:00.000Z'),
+  trustStatus: 'trusted',
+};
+const session = {
+  withTransaction: vi.fn(),
+  endSession: vi.fn(),
+};
 
 function makeCertificate(overrides = {}) {
   return {
@@ -91,10 +107,21 @@ function lean(value) {
   return { lean: vi.fn().mockResolvedValue(value) };
 }
 
+function scanHistoryQuery(snapshot) {
+  return {
+    sort: vi.fn().mockReturnThis(),
+    session: vi.fn().mockReturnThis(),
+    lean: vi.fn().mockResolvedValue(snapshot ? { normalizedSnapshot: snapshot } : null),
+  };
+}
+
 describe('certificate management', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mongoose.connection.readyState = 1;
+    session.withTransaction.mockReset().mockImplementation(async (operation) => operation());
+    session.endSession.mockReset().mockResolvedValue(undefined);
+    vi.spyOn(mongoose, 'startSession').mockResolvedValue(session);
     mocks.domainFindById.mockReturnValue(lean(domain));
     mocks.certificateExists.mockResolvedValue(null);
     mocks.inspectSsl.mockResolvedValue(observation);
@@ -103,6 +130,8 @@ describe('certificate management', () => {
       ...values,
     }));
     mocks.scanCreate.mockResolvedValue(undefined);
+    mocks.scanFindOne.mockReturnValue(scanHistoryQuery(null));
+    mocks.scanDeleteOne.mockResolvedValue({ deletedCount: 1 });
     mocks.renewalExists.mockResolvedValue(null);
     mocks.renewalCreate.mockResolvedValue(undefined);
   });
@@ -150,35 +179,112 @@ describe('certificate management', () => {
     expect(mocks.inspectSsl).not.toHaveBeenCalled();
   });
 
-  test('failed rescans preserve the last successful certificate and history', async () => {
+  test('failed rescans preserve the last successful observation and release the lock', async () => {
     const certificate = makeCertificate();
     mocks.certificateFindById.mockResolvedValue(certificate);
-    mocks.inspectSsl.mockRejectedValue(new HttpError(502, 'TLS inspection failed.'));
+    mocks.inspectSsl.mockRejectedValueOnce(new HttpError(502, 'TLS inspection failed.'));
 
     await expect(scanCertificate(String(certificateId)))
       .rejects.toMatchObject({ statusCode: 502 });
     expect(certificate.fingerprint).toBe('aabb');
     expect(certificate.save).not.toHaveBeenCalled();
     expect(mocks.scanCreate).not.toHaveBeenCalled();
+
+    await scanCertificate(String(certificateId));
+    expect(mocks.inspectSsl).toHaveBeenCalledTimes(2);
+    expect(mocks.scanCreate).toHaveBeenCalledOnce();
+    expect(certificate.fingerprint).toBe('aabb');
+  });
+
+  test('serializes rescans for a certificate and compares each scan to the prior committed observation', async () => {
+    const certificate = makeCertificate();
+    let latestSnapshot = null;
+    let releaseFirstInspection;
+    const firstInspection = new Promise((resolve) => { releaseFirstInspection = resolve; });
+    mocks.certificateFindById.mockResolvedValue(certificate);
+    mocks.scanFindOne.mockImplementation(() => scanHistoryQuery(latestSnapshot));
+    mocks.scanCreate.mockImplementation(async ([record]) => {
+      latestSnapshot = record.normalizedSnapshot;
+    });
+    mocks.inspectSsl
+      .mockImplementationOnce(() => firstInspection)
+      .mockResolvedValueOnce({
+        ...observation,
+        fingerprint256: 'CC:DD',
+        validTo: '2036-01-01T00:00:00.000Z',
+      });
+
+    const first = scanCertificate(String(certificateId));
+    await vi.waitFor(() => expect(mocks.inspectSsl).toHaveBeenCalledTimes(1));
+    const second = scanCertificate(String(certificateId));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.inspectSsl).toHaveBeenCalledTimes(1);
+
+    releaseFirstInspection(observation);
+    await Promise.all([first, second]);
+
+    expect(mocks.inspectSsl).toHaveBeenCalledTimes(2);
+    expect(mocks.scanCreate).toHaveBeenCalledTimes(2);
+    expect(mocks.scanCreate.mock.calls[1][0][0].drift).toMatchObject({
+      category: 'normal-renewal',
+    });
+    expect(mocks.renewalCreate).toHaveBeenCalledOnce();
+  });
+
+  test('transactional persistence failures leave the prior certificate metadata intact', async () => {
+    const certificate = makeCertificate();
+    mocks.certificateFindById.mockResolvedValue(certificate);
+    mocks.scanFindOne.mockReturnValue(scanHistoryQuery(priorSnapshot));
+    mocks.inspectSsl.mockResolvedValue({
+      ...observation,
+      fingerprint256: 'CC:DD',
+      validTo: '2036-01-01T00:00:00.000Z',
+    });
+    mocks.renewalCreate.mockRejectedValueOnce(new Error('Renewal history write failed.'));
+
+    await expect(scanCertificate(String(certificateId)))
+      .rejects.toThrow('Renewal history write failed.');
+
+    expect(certificate.fingerprint).toBe('aabb');
+    expect(certificate.validTo).toEqual(priorSnapshot.validTo);
+    expect(mocks.scanCreate).toHaveBeenCalledWith(
+      [expect.objectContaining({ certificateId })],
+      { session },
+    );
+    expect(certificate.save).toHaveBeenCalledWith({ session });
+    expect(mocks.scanDeleteOne).not.toHaveBeenCalled();
+    expect(session.endSession).toHaveBeenCalledOnce();
+  });
+
+  test('standalone persistence failures compensate scan history and certificate state', async () => {
+    const certificate = makeCertificate();
+    session.withTransaction.mockRejectedValueOnce(Object.assign(
+      new Error('Transaction numbers are only allowed on a replica set member or mongos'),
+      { code: 20 },
+    ));
+    mocks.certificateFindById.mockResolvedValue(certificate);
+    mocks.scanFindOne.mockReturnValue(scanHistoryQuery(priorSnapshot));
+    mocks.scanCreate.mockResolvedValue({ _id: 'scan-record' });
+    mocks.inspectSsl.mockResolvedValue({
+      ...observation,
+      fingerprint256: 'CC:DD',
+      validTo: '2036-01-01T00:00:00.000Z',
+    });
+    mocks.renewalCreate.mockRejectedValueOnce(new Error('Renewal history write failed.'));
+
+    await expect(scanCertificate(String(certificateId)))
+      .rejects.toThrow('Renewal history write failed.');
+
+    expect(certificate.fingerprint).toBe('aabb');
+    expect(certificate.save).toHaveBeenCalledTimes(2);
+    expect(mocks.scanDeleteOne).toHaveBeenCalledWith({ _id: 'scan-record' });
+    expect(session.endSession).toHaveBeenCalledOnce();
   });
 
   test('rescan compares against the last successful scan and stores drift', async () => {
     const certificate = makeCertificate();
     mocks.certificateFindById.mockResolvedValue(certificate);
-    mocks.scanFindOne.mockReturnValue({
-      sort: vi.fn().mockReturnValue(lean({
-        normalizedSnapshot: {
-          hostname: 'www.example.com',
-          issuer: 'CN=Example CA, O=Example Org',
-          fingerprint: 'aabb',
-          serial: '01',
-          sans: ['example.com', 'www.example.com'],
-          validFrom: new Date('2030-01-01T00:00:00.000Z'),
-          validTo: new Date('2035-01-01T00:00:00.000Z'),
-          trustStatus: 'trusted',
-        },
-      })),
-    });
+    mocks.scanFindOne.mockReturnValue(scanHistoryQuery(priorSnapshot));
     mocks.inspectSsl.mockResolvedValue({
       ...observation,
       fingerprint256: 'CC:DD',
@@ -193,15 +299,19 @@ describe('certificate management', () => {
       severity: 'informational',
       category: 'normal-renewal',
     });
-    expect(mocks.scanCreate).toHaveBeenCalledWith(expect.objectContaining({
-      drift: expect.objectContaining({ category: 'normal-renewal' }),
-    }));
-    expect(mocks.renewalCreate).toHaveBeenCalledWith(expect.objectContaining({
-      certificateId,
-      previousExpiryDate: new Date('2035-01-01T00:00:00.000Z'),
-      newExpiryDate: new Date('2036-01-01T00:00:00.000Z'),
-      source: 'certificate-observation',
-    }));
+    expect(mocks.scanCreate).toHaveBeenCalledWith(
+      [expect.objectContaining({ drift: expect.objectContaining({ category: 'normal-renewal' }) })],
+      { session },
+    );
+    expect(mocks.renewalCreate).toHaveBeenCalledWith(
+      [expect.objectContaining({
+        certificateId,
+        previousExpiryDate: new Date('2035-01-01T00:00:00.000Z'),
+        newExpiryDate: new Date('2036-01-01T00:00:00.000Z'),
+        source: 'certificate-observation',
+      })],
+      { session },
+    );
     expect(certificate.fingerprint).toBe('ccdd');
     expect(certificate.save).toHaveBeenCalledOnce();
   });

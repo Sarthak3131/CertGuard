@@ -4,5 +4,6 @@ server/node_modules/
 client/dist/
 *.log
 .env
-.env.local
+.env.*
+!.env.example
 coverage/

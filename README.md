@@ -61,15 +61,25 @@ optional `notes`. The date must be in the future and later than the current
 expiry. The endpoint updates the domain and creates a `manual-confirmation`
 history row in one MongoDB transaction when transactions are supported. On a
 standalone MongoDB deployment it uses an expiry compare-and-set and compensates
-if writing the history fails; use a replica set (including Atlas) for atomic
-transaction guarantees. Editing `expiryDate` with `PATCH /api/domains/:id` is a
-manual correction and does not create a renewal record.
+if writing the history fails. These compensating writes are not atomic and
+cannot protect against a process or machine failure between writes; use a
+transaction-capable replica set (including Atlas) for atomic guarantees.
+Editing `expiryDate` with `PATCH /api/domains/:id` is a manual correction and
+does not create a renewal record.
 
 Successful certificate rescans create a `certificate-observation` renewal
 entry only when the fingerprint changes, validity is extended, and the new
 certificate is trusted. A fingerprint change alone is not a renewal; failed
-scans never replace the last successful observation. Drift classification
-continues to be reported separately.
+scans never replace the last successful observation. Rescans for one
+certificate are serialized within each server process. This in-memory lock is
+not shared across multiple server instances, so multi-instance deployments
+need distributed coordination for strict scan ordering. Scan history,
+certificate metadata, and renewal history are persisted in one transaction
+when the MongoDB deployment supports transactions. On a standalone deployment
+the service attempts compensating writes after a persistence failure, but those
+writes are not atomic and cannot recover from process or machine failure; use a
+transaction-capable replica set (including Atlas) for consistent persistence.
+Drift classification continues to be reported separately.
 
 `GET /api/renewals` returns newest-first paginated history. Query parameters:
 `resourceType=all|domain|certificate`, optional 24-character `resourceId`,

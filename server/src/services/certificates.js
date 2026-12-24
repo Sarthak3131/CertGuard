@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { z } from 'zod';
 import { Certificate } from '../models/Certificate.js';
 import { Domain } from '../models/Domain.js';
@@ -10,6 +11,18 @@ import { HttpError } from '../utils/HttpError.js';
 import { normalizeDomainName } from '../utils/domainName.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const certificateScanLocks = new Map();
+const certificateStateFields = [
+  'issuer',
+  'serial',
+  'fingerprint',
+  'sans',
+  'validFrom',
+  'validTo',
+  'trustStatus',
+  'scannedAt',
+  'drift',
+];
 const scanResultSchema = z.object({
   issuer: z.union([z.string().min(1), z.record(z.string(), z.unknown())]),
   serial: z.string().min(1),
@@ -76,6 +89,144 @@ function mapDrift(drift) {
     category: drift.category,
     changedFields: drift.changedFields,
   };
+}
+
+function withCertificateScanLock(id, operation) {
+  const key = String(id);
+  const previous = certificateScanLocks.get(key) || Promise.resolve();
+  let release;
+  const current = new Promise((resolve) => { release = resolve; });
+  certificateScanLocks.set(key, current);
+
+  return (async () => {
+    await previous;
+    try {
+      return await operation();
+    } finally {
+      release();
+      if (certificateScanLocks.get(key) === current) {
+        certificateScanLocks.delete(key);
+      }
+    }
+  })();
+}
+
+function captureCertificateState(certificate) {
+  return Object.fromEntries(certificateStateFields.map((field) => [field, certificate[field]]));
+}
+
+function restoreCertificateState(certificate, state) {
+  Object.assign(certificate, state);
+}
+
+function attachSession(query, session) {
+  return session && typeof query?.session === 'function' ? query.session(session) : query;
+}
+
+function isUnsupportedTransaction(error) {
+  const message = String(error?.message || '').toLowerCase();
+  return (error?.code === 20 || error?.codeName === 'IllegalOperation')
+    && message.includes('transaction');
+}
+
+async function persistSuccessfulScan(certificate, snapshot, scannedAt, session) {
+  let previousScanQuery = ScanHistory.findOne({ certificateId: certificate._id })
+    .sort({ scannedAt: -1 });
+  previousScanQuery = attachSession(previousScanQuery, session);
+  const previousScan = await previousScanQuery.lean();
+  const previousSnapshot = previousScan?.normalizedSnapshot;
+  const drift = previousScan
+    ? compareCertificateSnapshots(previousSnapshot, snapshot)
+    : { detected: false, severity: 'none', category: 'baseline', changedFields: [] };
+  const isLikelyRenewal = Boolean(
+    previousSnapshot
+    && previousSnapshot.fingerprint !== snapshot.fingerprint
+    && snapshot.validTo > new Date(previousSnapshot.validTo)
+    && snapshot.trustStatus === 'trusted',
+  );
+  const renewalFields = isLikelyRenewal ? {
+    certificateId: certificate._id,
+    previousExpiryDate: new Date(previousSnapshot.validTo),
+    newExpiryDate: snapshot.validTo,
+  } : null;
+  let renewalExists = false;
+  if (renewalFields) {
+    renewalExists = Boolean(await attachSession(
+      RenewalHistory.exists(renewalFields),
+      session,
+    ));
+  }
+
+  const scanFields = {
+    certificateId: certificate._id,
+    normalizedSnapshot: snapshot,
+    drift,
+    scannedAt,
+  };
+  const stateBeforeScan = captureCertificateState(certificate);
+
+  if (session) {
+    await ScanHistory.create([scanFields], { session });
+    Object.assign(certificate, snapshot, {
+      scannedAt,
+      drift: { ...mapDrift(drift), observedAt: scannedAt },
+    });
+    await certificate.save({ session });
+    if (renewalFields && !renewalExists) {
+      await RenewalHistory.create([{
+        ...renewalFields,
+        source: 'certificate-observation',
+        timestamp: scannedAt,
+      }], { session });
+    }
+    return { data: serializeCertificate(certificate), drift: mapDrift(drift) };
+  }
+
+  let createdScan;
+  let certificateChanged = false;
+  try {
+    createdScan = await ScanHistory.create(scanFields);
+    Object.assign(certificate, snapshot, {
+      scannedAt,
+      drift: { ...mapDrift(drift), observedAt: scannedAt },
+    });
+    certificateChanged = true;
+    await certificate.save();
+    if (renewalFields && !renewalExists) {
+      await RenewalHistory.create({
+        ...renewalFields,
+        source: 'certificate-observation',
+        timestamp: scannedAt,
+      });
+    }
+  } catch (error) {
+    restoreCertificateState(certificate, stateBeforeScan);
+    let compensationFailed = false;
+    if (certificateChanged) {
+      try {
+        await certificate.save();
+      } catch {
+        compensationFailed = true;
+      }
+    }
+    if (createdScan?._id) {
+      try {
+        await ScanHistory.deleteOne({ _id: createdScan._id });
+      } catch {
+        compensationFailed = true;
+      }
+    }
+    if (compensationFailed) {
+      console.error('Certificate rescan compensation failed; manual reconciliation is required.');
+      throw new HttpError(
+        500,
+        'Certificate rescan persistence failed and compensation was incomplete; manual reconciliation is required.',
+      );
+    }
+    throw error;
+  }
+
+  return { data: serializeCertificate(certificate), drift: mapDrift(drift) };
 }
 
 async function findDomainForHostname(domainId, hostname) {
@@ -167,57 +318,32 @@ export async function getCertificate(id) {
 
 export async function scanCertificate(id) {
   assertId(id);
-  const certificate = await Certificate.findById(id);
-  if (!certificate) throw new HttpError(404, 'Certificate not found.');
+  return withCertificateScanLock(id, async () => {
+    const certificate = await Certificate.findById(id);
+    if (!certificate) throw new HttpError(404, 'Certificate not found.');
 
-  // Do not change stored metadata until the remote inspection and validation succeed.
-  const snapshot = validatedObservation(certificate.hostname, await inspectSsl(certificate.hostname));
-  const previousScan = await ScanHistory.findOne({ certificateId: id })
-    .sort({ scannedAt: -1 })
-    .lean();
-  const drift = previousScan
-    ? compareCertificateSnapshots(previousScan.normalizedSnapshot, snapshot)
-    : { detected: false, severity: 'none', category: 'baseline', changedFields: [] };
-  const scannedAt = new Date();
-  const previousSnapshot = previousScan?.normalizedSnapshot;
-  const isLikelyRenewal = previousSnapshot
-    && previousSnapshot.fingerprint !== snapshot.fingerprint
-    && snapshot.validTo > new Date(previousSnapshot.validTo)
-    && snapshot.trustStatus === 'trusted';
-
-  await ScanHistory.create({
-    certificateId: certificate._id,
-    normalizedSnapshot: snapshot,
-    drift,
-    scannedAt,
-  });
-
-  Object.assign(certificate, snapshot, {
-    scannedAt,
-    drift: { ...mapDrift(drift), observedAt: scannedAt },
-  });
-  await certificate.save();
-
-  if (isLikelyRenewal) {
-    const renewalFields = {
-      certificateId: certificate._id,
-      previousExpiryDate: new Date(previousSnapshot.validTo),
-      newExpiryDate: snapshot.validTo,
-    };
-    if (!await RenewalHistory.exists(renewalFields)) {
+    // Keep network failures outside persistence so the last successful observation remains intact.
+    const snapshot = validatedObservation(certificate.hostname, await inspectSsl(certificate.hostname));
+    const scannedAt = new Date();
+    const initialState = captureCertificateState(certificate);
+    const session = await mongoose.startSession();
+    try {
+      let result;
       try {
-        await RenewalHistory.create({
-          ...renewalFields,
-          source: 'certificate-observation',
-          timestamp: scannedAt,
+        await session.withTransaction(async () => {
+          restoreCertificateState(certificate, initialState);
+          result = await persistSuccessfulScan(certificate, snapshot, scannedAt, session);
         });
+        return result;
       } catch (error) {
-        if (error?.code !== 11000) throw error;
+        restoreCertificateState(certificate, initialState);
+        if (!isUnsupportedTransaction(error)) throw error;
+        return await persistSuccessfulScan(certificate, snapshot, scannedAt, null);
       }
+    } finally {
+      await session.endSession();
     }
-  }
-
-  return { data: serializeCertificate(certificate), drift: mapDrift(drift) };
+  });
 }
 
 export async function deleteCertificate(id) {

@@ -30,7 +30,7 @@ afterEach(() => {
 
 describe('database configuration', () => {
   test('accepts MongoDB URI schemes and a configured timeout', () => {
-    process.env.MONGO_URI = 'mongodb+srv://test-user:test-password@cluster.example.mongodb.net/certguard';
+    process.env.MONGO_URI = 'mongodb+srv://cluster.example.invalid/certguard';
     process.env.MONGO_CONNECT_TIMEOUT_MS = '5000';
 
     expect(getDatabaseConfig().connectTimeoutMs).toBe(5000);

@@ -7,6 +7,8 @@ import { config } from './config.js';
 import alertsRouter from './routes/alerts.js';
 import certificatesRouter from './routes/certificates.js';
 import domainsRouter from './routes/domains.js';
+import gateRouter from './routes/gate.js';
+import renewalsRouter from './routes/renewals.js';
 import sslRouter from './routes/ssl.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
@@ -35,6 +37,8 @@ export function createApp() {
 
   app.use('/api/domains', domainsRouter);
   app.use('/api/certificates', certificatesRouter);
+  app.use('/api/renewals', renewalsRouter);
+  app.use('/api/gate', gateRouter);
   app.use('/api/alerts', alertsRouter);
   app.use('/api/ssl', sslRouter);
 

@@ -10,6 +10,7 @@ import {
 } from '../components/UI.jsx';
 import { formatDate, remainingText } from '../utils/display.js';
 import { toDomainPayload, validateDomainForm } from '../utils/domainForm.js';
+import { toRenewalPayload, validateRenewalForm } from '../utils/renewalForm.js';
 import { refreshWorkspace } from '../utils/refreshEvents.js';
 
 const EMPTY_FORM = {
@@ -46,7 +47,9 @@ export default function DomainsPage() {
   const [order, setOrder] = useState('asc');
   const [modal, setModal] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [renewalForm, setRenewalForm] = useState({ newExpiryDate: '', notes: '' });
   const [errors, setErrors] = useState({});
+  const [renewalErrors, setRenewalErrors] = useState({});
   const [pending, setPending] = useState(false);
   const [requestError, setRequestError] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -100,6 +103,13 @@ export default function DomainsPage() {
     setModal({ type: 'edit', domain });
   }
 
+  function openRenewal(domain) {
+    setRenewalForm({ newExpiryDate: '', notes: '' });
+    setRenewalErrors({});
+    setRequestError(null);
+    setModal({ type: 'renewal', domain });
+  }
+
   async function saveDomain(event) {
     event.preventDefault();
     const validation = validateDomainForm(form);
@@ -113,9 +123,29 @@ export default function DomainsPage() {
       if (modal?.type === 'edit') await api.updateDomain(modal.domain._id, payload);
       else await api.createDomain(payload);
       setModal(null);
-      await refresh();
       refreshWorkspace();
       notify(modal?.type === 'edit' ? 'Domain details updated.' : 'Domain added to inventory.');
+    } catch (error) {
+      setRequestError(error);
+      notify(getApiErrorMessage(error), 'error');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function saveRenewal(event) {
+    event.preventDefault();
+    const validation = validateRenewalForm(renewalForm, modal.domain.expiryDate);
+    setRenewalErrors(validation);
+    if (Object.keys(validation).length) return;
+
+    setPending(true);
+    setRequestError(null);
+    try {
+      await api.renewDomain(modal.domain._id, toRenewalPayload(renewalForm));
+      setModal(null);
+      refreshWorkspace();
+      notify('Confirmed renewal recorded. CertGuard does not contact the registrar.');
     } catch (error) {
       setRequestError(error);
       notify(getApiErrorMessage(error), 'error');
@@ -129,7 +159,6 @@ export default function DomainsPage() {
     try {
       await api.deleteDomain(deleteTarget._id);
       setDeleteTarget(null);
-      await refresh();
       refreshWorkspace();
       notify('Domain removed from inventory.');
     } catch (error) {
@@ -184,6 +213,7 @@ export default function DomainsPage() {
                   <td>{domain.autoRenewal ? 'Enabled' : 'No'}</td>
                   <td><StatusPill value={domain.expiryStatus} /></td>
                   <td className="row-actions">
+                    <button className="text-button" onClick={() => openRenewal(domain)}>Record renewal</button>
                     <button className="text-button" onClick={() => openEdit(domain)}>Edit</button>
                     <button className="text-button text-danger" onClick={() => setDeleteTarget(domain)}>Delete</button>
                   </td>
@@ -202,12 +232,53 @@ export default function DomainsPage() {
             <label className="form-field"><span>Registrar</span><input value={form.registrar} onChange={(event) => setForm({ ...form, registrar: event.target.value })} placeholder="Registrar name" /><FieldError>{errors.registrar}</FieldError></label>
             <label className="form-field"><span>Environment <b>*</b></span><input value={form.environment} onChange={(event) => setForm({ ...form, environment: event.target.value })} placeholder="production" aria-invalid={Boolean(errors.environment)} /><FieldError>{errors.environment}</FieldError></label>
             <label className="form-field form-full"><span>Registration expires <b>*</b></span><input type="datetime-local" value={form.expiryDate} onChange={(event) => setForm({ ...form, expiryDate: event.target.value })} aria-invalid={Boolean(errors.expiryDate)} /><FieldError>{errors.expiryDate}</FieldError><small>Enter the expiry date from your registrar; CertGuard does not retrieve it automatically.</small></label>
+            {modal?.type === 'edit' && <p className="form-note form-full">Changing this date corrects the stored record only. Use “Record confirmed renewal” to add a confirmed renewal to the history ledger.</p>}
             <label className="check-field form-full"><input type="checkbox" checked={form.autoRenewal} onChange={(event) => setForm({ ...form, autoRenewal: event.target.checked })} /><span>Auto-renewal is enabled</span></label>
             <label className="form-field form-full"><span>Notes</span><textarea rows="3" maxLength="2000" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} placeholder="Internal renewal context" /><FieldError>{errors.notes}</FieldError></label>
           </div>
           {requestError && <><ApiFieldErrors error={requestError} /><p className="form-error" role="alert">{getApiErrorMessage(requestError)}</p></>}
           <div className="modal-actions"><Button type="button" variant="quiet" onClick={() => setModal(null)} disabled={pending}>Cancel</Button><Button type="submit" disabled={pending}>{pending ? 'Saving…' : modal?.type === 'edit' ? 'Save changes' : 'Add domain'}</Button></div>
         </form>
+      </Modal>
+
+      <Modal open={modal?.type === 'renewal'} onClose={() => !pending && setModal(null)} title="Record confirmed renewal">
+        {modal?.domain && (
+          <form className="form-stack" onSubmit={saveRenewal} noValidate>
+            <p className="modal-copy">
+              Record a renewal confirmed by your team for <strong>{modal.domain.name}</strong>.
+              This does not purchase or renew the domain with its registrar.
+            </p>
+            <div className="form-grid">
+              <label className="form-field form-full">
+                <span>New registration expiry <b>*</b></span>
+                <input
+                  type="datetime-local"
+                  data-autofocus
+                  value={renewalForm.newExpiryDate}
+                  onChange={(event) => setRenewalForm({ ...renewalForm, newExpiryDate: event.target.value })}
+                  aria-invalid={Boolean(renewalErrors.newExpiryDate)}
+                />
+                <FieldError>{renewalErrors.newExpiryDate}</FieldError>
+              </label>
+              <label className="form-field form-full">
+                <span>Notes</span>
+                <textarea
+                  rows="3"
+                  maxLength="2000"
+                  value={renewalForm.notes}
+                  onChange={(event) => setRenewalForm({ ...renewalForm, notes: event.target.value })}
+                  placeholder="Confirmation reference or internal context"
+                />
+                <FieldError>{renewalErrors.notes}</FieldError>
+              </label>
+            </div>
+            {requestError && <><ApiFieldErrors error={requestError} /><p className="form-error" role="alert">{getApiErrorMessage(requestError)}</p></>}
+            <div className="modal-actions">
+              <Button type="button" variant="quiet" onClick={() => setModal(null)} disabled={pending}>Cancel</Button>
+              <Button type="submit" disabled={pending}>{pending ? 'Recording…' : 'Record renewal'}</Button>
+            </div>
+          </form>
+        )}
       </Modal>
 
       <Modal open={modal?.type === 'detail'} onClose={closeDetails} title="Domain details">
@@ -221,6 +292,7 @@ export default function DomainsPage() {
             <div><dt>Notes</dt><dd>{modal.domain.notes || 'No notes recorded.'}</dd></div>
           </dl>
           <p className="fine-print">This date is maintained manually and is not verified against a registrar.</p>
+          <div className="modal-actions"><Button type="button" onClick={() => openRenewal(modal.domain)}>Record confirmed renewal</Button></div>
         </div>}
       </Modal>
 

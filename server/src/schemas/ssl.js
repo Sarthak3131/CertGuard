@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isValidDomainName, normalizeDomainName } from '../utils/domainName.js';
 
-const hostnameSchema = z.string()
+export const hostnameSchema = z.string()
   .trim()
   .min(1)
   .max(253)

@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   scanFindOne: vi.fn(),
   scanExists: vi.fn(),
   renewalExists: vi.fn(),
+  renewalCreate: vi.fn(),
 }));
 
 vi.mock('../services/ssl.js', () => ({ inspectSsl: mocks.inspectSsl }));
@@ -41,7 +42,7 @@ vi.mock('../models/ScanHistory.js', () => ({
   },
 }));
 vi.mock('../models/RenewalHistory.js', () => ({
-  RenewalHistory: { exists: mocks.renewalExists },
+  RenewalHistory: { exists: mocks.renewalExists, create: mocks.renewalCreate },
 }));
 
 import { createApp } from '../app.js';
@@ -102,6 +103,8 @@ describe('certificate management', () => {
       ...values,
     }));
     mocks.scanCreate.mockResolvedValue(undefined);
+    mocks.renewalExists.mockResolvedValue(null);
+    mocks.renewalCreate.mockResolvedValue(undefined);
   });
 
   test('validates certificate creation inputs and rejects invalid domains/hostnames', async () => {
@@ -193,8 +196,98 @@ describe('certificate management', () => {
     expect(mocks.scanCreate).toHaveBeenCalledWith(expect.objectContaining({
       drift: expect.objectContaining({ category: 'normal-renewal' }),
     }));
+    expect(mocks.renewalCreate).toHaveBeenCalledWith(expect.objectContaining({
+      certificateId,
+      previousExpiryDate: new Date('2035-01-01T00:00:00.000Z'),
+      newExpiryDate: new Date('2036-01-01T00:00:00.000Z'),
+      source: 'certificate-observation',
+    }));
     expect(certificate.fingerprint).toBe('ccdd');
     expect(certificate.save).toHaveBeenCalledOnce();
+  });
+
+  test('does not record a renewal for a fingerprint change without an expiry extension', async () => {
+    const certificate = makeCertificate();
+    mocks.certificateFindById.mockResolvedValue(certificate);
+    mocks.scanFindOne.mockReturnValue({
+      sort: vi.fn().mockReturnValue(lean({
+        normalizedSnapshot: {
+          hostname: 'www.example.com',
+          issuer: 'CN=Example CA, O=Example Org',
+          fingerprint: 'aabb',
+          serial: '01',
+          sans: ['example.com', 'www.example.com'],
+          validFrom: new Date('2030-01-01T00:00:00.000Z'),
+          validTo: new Date('2035-01-01T00:00:00.000Z'),
+          trustStatus: 'trusted',
+        },
+      })),
+    });
+    mocks.inspectSsl.mockResolvedValue({ ...observation, fingerprint256: 'CC:DD' });
+
+    await scanCertificate(String(certificateId));
+
+    expect(mocks.renewalExists).not.toHaveBeenCalled();
+    expect(mocks.renewalCreate).not.toHaveBeenCalled();
+  });
+
+  test('does not record an untrusted observation as a certificate renewal', async () => {
+    const certificate = makeCertificate();
+    mocks.certificateFindById.mockResolvedValue(certificate);
+    mocks.scanFindOne.mockReturnValue({
+      sort: vi.fn().mockReturnValue(lean({
+        normalizedSnapshot: {
+          hostname: 'www.example.com',
+          issuer: 'CN=Example CA, O=Example Org',
+          fingerprint: 'aabb',
+          serial: '01',
+          sans: ['example.com', 'www.example.com'],
+          validFrom: new Date('2030-01-01T00:00:00.000Z'),
+          validTo: new Date('2035-01-01T00:00:00.000Z'),
+          trustStatus: 'trusted',
+        },
+      })),
+    });
+    mocks.inspectSsl.mockResolvedValue({
+      ...observation,
+      fingerprint256: 'CC:DD',
+      validTo: '2036-01-01T00:00:00.000Z',
+      trustStatus: 'untrusted',
+    });
+
+    await scanCertificate(String(certificateId));
+
+    expect(mocks.renewalExists).not.toHaveBeenCalled();
+    expect(mocks.renewalCreate).not.toHaveBeenCalled();
+  });
+
+  test('prevents duplicate renewal entries when the fingerprint and validity extension already exist', async () => {
+    const certificate = makeCertificate();
+    mocks.certificateFindById.mockResolvedValue(certificate);
+    mocks.scanFindOne.mockReturnValue({
+      sort: vi.fn().mockReturnValue(lean({
+        normalizedSnapshot: {
+          hostname: 'www.example.com',
+          issuer: 'CN=Example CA, O=Example Org',
+          fingerprint: 'aabb',
+          serial: '01',
+          sans: ['example.com', 'www.example.com'],
+          validFrom: new Date('2030-01-01T00:00:00.000Z'),
+          validTo: new Date('2035-01-01T00:00:00.000Z'),
+          trustStatus: 'trusted',
+        },
+      })),
+    });
+    mocks.inspectSsl.mockResolvedValue({
+      ...observation,
+      fingerprint256: 'CC:DD',
+      validTo: '2036-01-01T00:00:00.000Z',
+    });
+    mocks.renewalExists.mockResolvedValue({ _id: certificateId });
+
+    await scanCertificate(String(certificateId));
+
+    expect(mocks.renewalCreate).not.toHaveBeenCalled();
   });
 
   test('a successful trusted rescan clears a prior invalid-certificate drift alert', async () => {

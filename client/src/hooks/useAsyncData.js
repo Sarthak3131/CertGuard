@@ -26,5 +26,10 @@ export function useAsyncData(load, dependencies = []) {
     refresh();
   }, [refresh, ...dependencies]);
 
+  useEffect(() => {
+    window.addEventListener('certguard:refresh', refresh);
+    return () => window.removeEventListener('certguard:refresh', refresh);
+  }, [refresh]);
+
   return { data, error, loading, refreshing, refresh };
 }

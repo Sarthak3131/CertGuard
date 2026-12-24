@@ -33,13 +33,18 @@ export const api = {
   domain: async (id) => (await get(`/domains/${id}`)).data,
   createDomain: async (input) => (await client.post('/domains', input)).data.data,
   updateDomain: async (id, input) => (await client.patch(`/domains/${id}`, input)).data.data,
+  renewDomain: async (id, input) => (await client.post(`/domains/${id}/renewals`, input)).data.data,
   deleteDomain: (id) => client.delete(`/domains/${id}`),
+  renewals: (params) => get('/renewals', params),
   certificates: (params) => get('/certificates', params),
   certificate: async (id) => (await get(`/certificates/${id}`)).data,
   createCertificate: async (input) => (await client.post('/certificates', input)).data.data,
   deleteCertificate: (id) => client.delete(`/certificates/${id}`),
   scanCertificate: async (id) => (await client.post(`/certificates/${id}/scan`)).data,
   inspect: async (input) => (await client.post('/ssl/inspect', input)).data.data,
+  deploymentGate: async (input, apiKey) => (
+    await client.post('/gate/check', input, { headers: { 'X-API-Key': apiKey } })
+  ).data,
   alerts: () => get('/alerts'),
 };
 

@@ -22,6 +22,13 @@ const navigation = [
       { to: '/runway', title: 'Expiry runway', icon: 'runway' },
     ],
   },
+  {
+    label: 'LIFECYCLE & DELIVERY',
+    links: [
+      { to: '/renewals', title: 'Renewal history', icon: 'renewals' },
+      { to: '/gate', title: 'Deployment gate', icon: 'gate' },
+    ],
+  },
 ];
 
 const pageTitles = {
@@ -32,6 +39,8 @@ const pageTitles = {
   '/drift': 'Drift monitor',
   '/alerts': 'Alerts',
   '/runway': 'Expiry runway',
+  '/renewals': 'Renewal history',
+  '/gate': 'Deployment gate',
 };
 
 function BrandMark() {

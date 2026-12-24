@@ -179,6 +179,11 @@ export async function scanCertificate(id) {
     ? compareCertificateSnapshots(previousScan.normalizedSnapshot, snapshot)
     : { detected: false, severity: 'none', category: 'baseline', changedFields: [] };
   const scannedAt = new Date();
+  const previousSnapshot = previousScan?.normalizedSnapshot;
+  const isLikelyRenewal = previousSnapshot
+    && previousSnapshot.fingerprint !== snapshot.fingerprint
+    && snapshot.validTo > new Date(previousSnapshot.validTo)
+    && snapshot.trustStatus === 'trusted';
 
   await ScanHistory.create({
     certificateId: certificate._id,
@@ -192,6 +197,25 @@ export async function scanCertificate(id) {
     drift: { ...mapDrift(drift), observedAt: scannedAt },
   });
   await certificate.save();
+
+  if (isLikelyRenewal) {
+    const renewalFields = {
+      certificateId: certificate._id,
+      previousExpiryDate: new Date(previousSnapshot.validTo),
+      newExpiryDate: snapshot.validTo,
+    };
+    if (!await RenewalHistory.exists(renewalFields)) {
+      try {
+        await RenewalHistory.create({
+          ...renewalFields,
+          source: 'certificate-observation',
+          timestamp: scannedAt,
+        });
+      } catch (error) {
+        if (error?.code !== 11000) throw error;
+      }
+    }
+  }
 
   return { data: serializeCertificate(certificate), drift: mapDrift(drift) };
 }

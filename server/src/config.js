@@ -36,6 +36,12 @@ export const config = {
   corsOrigin: result.data.CORS_ORIGIN,
 };
 
+export function getGateApiKey() {
+  const key = process.env.GATE_API_KEY;
+  const normalized = typeof key === 'string' ? key.trim() : '';
+  return normalized.length >= 32 ? normalized : null;
+}
+
 export function getDnsServers() {
   const configuredDnsServers = process.env.DNS_SERVERS?.trim();
   const dnsServers = configuredDnsServers

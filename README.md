@@ -53,4 +53,98 @@ loss are informational; issuer changes and removed SANs are warnings;
 untrusted observations are critical. `GET /api/alerts` dynamically lists domain
 and certificate expiry, trust failures, and current certificate drift alerts.
 
+## Renewal history
+
+`POST /api/domains/:id/renewals` records a domain renewal explicitly confirmed
+by your team. Send `newExpiryDate` as an ISO-8601 timestamp with timezone and
+optional `notes`. The date must be in the future and later than the current
+expiry. The endpoint updates the domain and creates a `manual-confirmation`
+history row in one MongoDB transaction when transactions are supported. On a
+standalone MongoDB deployment it uses an expiry compare-and-set and compensates
+if writing the history fails; use a replica set (including Atlas) for atomic
+transaction guarantees. Editing `expiryDate` with `PATCH /api/domains/:id` is a
+manual correction and does not create a renewal record.
+
+Successful certificate rescans create a `certificate-observation` renewal
+entry only when the fingerprint changes, validity is extended, and the new
+certificate is trusted. A fingerprint change alone is not a renewal; failed
+scans never replace the last successful observation. Drift classification
+continues to be reported separately.
+
+`GET /api/renewals` returns newest-first paginated history. Query parameters:
+`resourceType=all|domain|certificate`, optional 24-character `resourceId`,
+`page`, and `limit`. Each row includes the previous/new expiry, source, resource
+reference, notes, and timestamp.
+
+## CI/CD deployment gate
+
+Set `GATE_API_KEY` in the server environment (at least 32 random characters)
+to enable `POST /api/gate/check`. Keep it server-side; never use a `VITE_`
+variable, commit the key, put it in a URL, or log request headers. The API
+requires the `X-API-Key` header and authenticates before DNS or TLS inspection.
+An unset or too-short key disables the endpoint (503); invalid keys return
+401. Rate limits apply.
+
+Request example:
+
+```json
+{
+  "hostname": "api.example.com",
+  "minValidityDays": 15
+}
+```
+
+`minValidityDays` defaults to 15 and accepts integer values from 1 to 365.
+PASS returns HTTP 200. Policy FAIL returns HTTP 422 with machine-readable
+`reasonCodes`; DNS/TLS failures return 502 or 504. The gate requires a trusted
+chain, hostname match, a certificate currently inside its exact validity
+window, complete issuer/serial/fingerprint/validity/SAN metadata, and the exact
+minimum remaining duration. A threshold-edge certificate passes when its
+expiration timestamp is exactly the required duration after `checkedAt`.
+Codes include `UNTRUSTED_CERTIFICATE`, `HOSTNAME_MISMATCH`,
+`CERTIFICATE_EXPIRED`, `CERTIFICATE_NOT_YET_VALID`,
+`INSUFFICIENT_VALIDITY`, `DNS_RESOLUTION_FAILED`, `DNS_TIMEOUT`, and
+`TLS_TIMEOUT`. The SSL Inspector remains able to inspect untrusted certificates;
+that inspection does not make one eligible to pass the gate.
+
+PowerShell example (set these variables in the current shell without saving
+the API key in application settings):
+
+```powershell
+$headers = @{ 'X-API-Key' = $env:CERTGUARD_GATE_API_KEY }
+$body = @{ hostname = 'api.example.com'; minValidityDays = 15 } | ConvertTo-Json
+try {
+  $result = Invoke-RestMethod -Uri "$env:CERTGUARD_API_URL/api/gate/check" -Method Post -Headers $headers -ContentType 'application/json' -Body $body
+  if ($result.result -ne 'PASS') { exit 1 }
+} catch {
+  Write-Error 'CertGuard deployment gate failed.'
+  exit 1
+}
+```
+
+For a one-line Windows curl check, set `CERTGUARD_API_URL` and
+`CERTGUARD_GATE_API_KEY` in the current PowerShell session and run:
+
+```powershell
+curl.exe --fail-with-body --silent --show-error "$env:CERTGUARD_API_URL/api/gate/check" -H "X-API-Key: $env:CERTGUARD_GATE_API_KEY" -H "Content-Type: application/json" -d '{"hostname":"api.example.com","minValidityDays":15}'
+```
+
+GitHub Actions example using repository secrets; curl exits unsuccessfully on
+the gate's non-2xx FAIL response, so the step and job fail:
+
+```yaml
+- name: CertGuard deployment gate
+  env:
+    CERTGUARD_API_URL: ${{ secrets.CERTGUARD_API_URL }}
+    CERTGUARD_GATE_API_KEY: ${{ secrets.CERTGUARD_GATE_API_KEY }}
+  shell: bash
+  run: curl --fail-with-body --silent --show-error "${CERTGUARD_API_URL%/}/api/gate/check" -H "X-API-Key: ${CERTGUARD_GATE_API_KEY}" -H "Content-Type: application/json" -d '{"hostname":"api.example.com","minValidityDays":15}'
+```
+
+The pipeline—not CertGuard—enforces deployment blocking by treating any
+non-2xx response as a failed check. A remote CI runner cannot access a
+developer's `localhost`; provide a reachable, HTTPS-protected CertGuard API
+endpoint and restrict network access appropriately. The gate is a point-in-time
+check, not continuous monitoring, and it does not deploy or renew resources.
+
 Run `npm test`, `npm run build`, and `npm audit` to validate the project.

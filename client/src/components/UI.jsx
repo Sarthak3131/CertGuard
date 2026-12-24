@@ -14,6 +14,8 @@ export function Icon({ name, size = 18 }) {
     drift: <><path d="M4 5h16M4 12h11M4 19h8" /><path d="m17 10 3 2-3 2M14 17l3 2-3 2" /></>,
     alerts: <><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 21h4" /></>,
     runway: <><path d="M3 7h18M3 17h18" /><circle cx="8" cy="7" r="2" /><circle cx="16" cy="17" r="2" /><path d="M8 9v8m8-10v8" /></>,
+    renewals: <><path d="M20 7v5h-5M4 17v-5h5" /><path d="M5.5 9a7 7 0 0 1 11.6-2L20 12M4 12l2.9 5a7 7 0 0 0 11.6-2" /><path d="M12 8v4l2.5 1.5" /></>,
+    gate: <><path d="M12 3 20 6v6c0 5-3.3 8-8 10-4.7-2-8-5-8-10V6l8-3Z" /><path d="m8.5 12 2.2 2.2 4.8-5" /></>,
     refresh: <><path d="M20 7v5h-5M4 17v-5h5" /><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2" /></>,
     plus: <><path d="M12 5v14M5 12h14" /></>,
     search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></>,

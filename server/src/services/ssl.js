@@ -87,7 +87,7 @@ async function resolveAddresses(hostname, timeoutMs) {
     const answers = await new Promise((resolve, reject) => {
       timer = setTimeout(() => {
         resolver.cancel();
-        reject(new HttpError(504, 'DNS lookup timed out.'));
+        reject(new HttpError(504, 'DNS lookup timed out.', 'DNS_TIMEOUT'));
       }, timeoutMs);
 
       Promise.allSettled([
@@ -102,17 +102,17 @@ async function resolveAddresses(hostname, timeoutMs) {
         : []
     ));
     if (addresses.length === 0) {
-      throw new HttpError(502, 'The hostname could not be resolved.');
+      throw new HttpError(502, 'The hostname could not be resolved.', 'DNS_RESOLUTION_FAILED');
     }
     if (addresses.some(({ address }) => !isPublicIp(address))) {
-      throw new HttpError(400, 'The hostname resolves to a non-public IP address.');
+      throw new HttpError(400, 'The hostname resolves to a non-public IP address.', 'HOSTNAME_NOT_PUBLIC');
     }
     return addresses;
   } catch (error) {
     if (error instanceof HttpError) {
       throw error;
     }
-    throw new HttpError(502, 'The hostname could not be resolved.');
+    throw new HttpError(502, 'The hostname could not be resolved.', 'DNS_RESOLUTION_FAILED');
   } finally {
     clearTimeout(timer);
   }
@@ -141,7 +141,7 @@ function inspectTls(hostname, address, timeoutMs) {
         rejectUnauthorized: false,
       });
     } catch {
-      reject(new HttpError(502, 'TLS inspection failed.'));
+      reject(new HttpError(502, 'TLS inspection failed.', 'TLS_HANDSHAKE_FAILED'));
       return;
     }
 
@@ -159,18 +159,18 @@ function inspectTls(hostname, address, timeoutMs) {
       callback(value);
     };
 
-    const onError = () => finish(reject, new HttpError(502, 'TLS inspection failed.'));
+    const onError = () => finish(reject, new HttpError(502, 'TLS inspection failed.', 'TLS_HANDSHAKE_FAILED'));
     const onSecureConnect = () => {
       try {
         const certificate = socket.getPeerCertificate();
         if (!certificate || Object.keys(certificate).length === 0) {
-          throw new HttpError(502, 'The server did not provide a certificate.');
+          throw new HttpError(502, 'The server did not provide a certificate.', 'CERTIFICATE_UNAVAILABLE');
         }
 
         const validTo = new Date(certificate.valid_to);
         const now = new Date();
         if (!Number.isFinite(validTo.getTime())) {
-          throw new HttpError(502, 'The server returned an invalid certificate.');
+          throw new HttpError(502, 'The server returned an invalid certificate.', 'CERTIFICATE_METADATA_INVALID');
         }
         const hostnameMatches = !tls.checkServerIdentity(hostname, certificate);
         const trusted = socket.authorized === true && hostnameMatches;
@@ -198,7 +198,7 @@ function inspectTls(hostname, address, timeoutMs) {
     socket.once('secureConnect', onSecureConnect);
     socket.once('error', onError);
     timer = setTimeout(() => {
-      finish(reject, new HttpError(504, 'TLS handshake timed out.'));
+      finish(reject, new HttpError(504, 'TLS handshake timed out.', 'TLS_TIMEOUT'));
     }, timeoutMs);
   });
 }
